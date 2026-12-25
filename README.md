@@ -1,5 +1,7 @@
 # 内容拆解（Content Deconstruct）
 
+**本地视频工具**　[镜序 02 · 自动分镜与动态拉片](tools/jingxu/README.md) ｜ [WorkBuddy / Codex 入口](tools/jingxu/SKILL.md) ｜ [合成视频自检](tools/jingxu/smoke.py)
+
 **把一条内容还原成带时间戳的证据包，再在统一时间轴上做归因。**
 
 拆解 B站、抖音、小红书创作内容的纯 AI 工作流：不写爬虫、不接开放平台授权、不存向量库、不建 Schema 表，只输出可复用的创作配方与传播基因。
