@@ -1,0 +1,57 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>镜序 03 · 声画复核</title>
+<style>*{box-sizing:border-box}body{background:#101619;color:#e4ece9;font:14px/1.55 system-ui;margin:18px auto;width:min(95%,1160px)}header,nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between}main{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;margin:12px 0}video,canvas,textarea{width:100%;display:block}video{max-height:355px;background:#060909}aside{padding:15px 20px;background:#192326;max-height:424px;overflow:auto;border-radius:9px}h2,h3,p{margin:4px 0 9px}small,summary{color:#9bb1b4}b{color:#87e0ce}em{font-style:normal;color:#ffb773}button,select,textarea{color:inherit;background:#243235;border:0;padding:6px 10px;border-radius:5px;font:inherit}button,summary,select{cursor:pointer}button:hover,.on,#save{color:#0b2421;background:#85decb}nav{margin:9px 0}canvas{height:245px;background:#162023;cursor:crosshair;touch-action:none}#time{font:14px monospace;color:#fcc68d}#meta{margin:7px 0}textarea{height:55px}#subtitle{min-height:25px}#note{margin:6px 0}#bar{margin-left:auto}@media(max-width:760px){main{display:block}aside{max-height:none}canvas{height:235px}}</style>
+<header><h2>镜序 <b>03</b>　<small id=title></small></h2><button id=save>导出复核 JSON ↓</button></header>
+<main><div><video id=v playsinline preload=auto src="data:video/mp4;base64,AV64"></video>
+<nav><button id=play>播放 / 停</button><button onclick="seek(f()-1)">−1 帧</button><button onclick="seek(f()+1)">+1 帧</button><select onchange="v.playbackRate=+this.value"><option value=1>原速</option><option value=.5>半速</option><option value=.25>¼ 速</option></select><label><input id=loop type=checkbox>循环选段</label><span id=time></span></nav><div id=subtitle></div></div>
+<aside><nav><select id=chap></select><select id=shot></select></nav><h3 id=head></h3><div id=body></div><small id=hint></small><textarea id=note placeholder="为当前候选镜记录判断，离开前请导出"></textarea><nav><button id=split>在此切开</button><button id=merge>并入上镜</button><button id=undo>撤销切点</button></nav></aside></main>
+<nav id=sections></nav><nav id=groups></nav>
+<nav id=zoom><b>时间轴</b><button>全片</button><button>章节</button><button>30 秒</button><button>5 秒</button><button>1 秒</button><small id=bar></small></nav>
+<canvas id=chart></canvas><div id=meta></div>
+<details><summary>读图与数据边界</summary><p>点击曲线定位，按空格播放，左右键逐帧。选章节、动作或段落会更新循环范围。切点编辑只改复核副本，动作编号沿用原表。导出后可用镜序 --review 回读 cuts、notes。</p><p>能量取双声道预览的均方 dBFS，常规每 0.5 秒，5 秒和 1 秒视图为逐帧。低频为半秒窗内 200 Hz 以下频谱能量比。光流显示整体位移和局部残差 P90，单位为预览像素每帧，截顶 12，缺测留空。切点为候选。绿底为原图节拍区间，不能据此确定乐器。对白色块来自原图，字幕用最近起点，不代表正在发声。缺少标注的轨道留空。</p><p id=limits></p></details>
+<script>
+const D=AVJSON,$=id=>document.getElementById(id),v=$('v'),C=D.cuts.slice(),N={...D.notes},T=D.frames.length,H=$('chart'),g=H.getContext('2d'),colors=['#83bffa','#a5dfcc','#e3bc85','#ffa877','#58dacf','#d5abf3'],buttons=[...$('zoom').querySelectorAll('button')],hist=[];
+let mode=0,left=0,right=T,range=[0,T],last='',W=0,idx=-1;
+const f=()=>Math.min(T-1,Math.floor(v.currentTime*30+.0001)),fmt=n=>Math.floor(n/1800)+':'+(n%1800/30).toFixed(2).padStart(5,'0'),chapter=n=>D.chapters.findLastIndex(a=>a[0]*30<=n),shot=n=>C.findLastIndex(x=>x<=n),within=(n,l,r)=>n>=l&&n<r;
+$('title').textContent=(D.title||'本地视频')+'　／　声画复核';$('limits').textContent=D.limits||'';
+function add(id,t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;$(id).append(b)}
+function seek(n){v.pause();n=Math.max(0,Math.min(T-1,n));v.currentTime=(n+.1)/30;last='';render()}
+function choose(l,r,z){range=[l,r];mode=z;seek(l);last='';render()}
+function options(){ $('shot').replaceChildren(...C.map((n,i)=>new Option('镜 '+(i+1)+' · '+fmt(n),i)));last=''}
+options();D.chapters.forEach(([s,t],i)=>$('chap').add(new Option('C'+(i+1)+' '+t,i)))
+$('chap').onchange=e=>{let j=+e.target.value;choose(D.chapters[j][0]*30,D.chapters[j+1]?.[0]*30||T,1)}
+$('shot').onchange=e=>{let j=+e.target.value;choose(C[j],C[j+1]||T,3)}
+D.segments.forEach(([l,r,t])=>add('sections',fmt(l*30)+' '+t,()=>choose(l*30,r*30,2)))
+D.groups.forEach((a,i)=>add('groups','动作 '+(i+1)+' · '+[...new Set(a.ids)].join('–'),()=>choose(a.start,a.end,3)))
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;last='';render()})
+$('play').onclick=()=>{if(!v.paused)return v.pause();if($('loop').checked&&!within(f(),...range))seek(range[0]);v.play()}
+v.onended=()=>{if($('loop').checked){seek(range[0]);v.play()}}
+$('note').onfocus=()=>v.pause();$('note').oninput=e=>N[C[shot(f())]]=e.target.value
+function edit(split){v.pause();let n=f(),j=shot(n);if(split?C.includes(n):!j)return;hist.push([C.slice(),{...N}]);if(split)C.splice(j+1,0,n);else{N[C[j-1]]=[N[C[j-1]],N[C[j]]].filter(Boolean).join('\n');delete N[C[j]];C.splice(j,1)}options();render()}
+$('split').onclick=()=>edit(true);$('merge').onclick=()=>edit(false);$('undo').onclick=()=>{if(!hist.length)return;let [c,notes]=hist.pop();C.splice(0,C.length,...c);Object.keys(N).forEach(k=>delete N[k]);Object.assign(N,notes);options();render()}
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({fps:30,cuts:C,notes:N,originalCuts:D.cuts,groups:D.groups,segments:D.segments,chapters:D.chapters,speech:D.speech,beat:D.beat,subtitles:D.subs,energyDbHalfSecond:D.db,lowPctHalfSecond:D.low},null,2)]));a.download='review.json';a.click()}
+function draw(n){let x=t=>76+(t-left)*(W-84)/(right-left);g.clearRect(0,0,W,245);g.font='11px system-ui';g.fillStyle='#b7c8ca';for(let i=0;i<=4;i++)g.fillText(fmt(Math.round(left+(right-left)*i/4)),x(left+(right-left)*i/4)-i*11,15)
+g.save();g.beginPath();g.rect(76,20,W-84,225);g.clip()
+function band(l,r,y,h,c){g.fillStyle=c;g.fillRect(x(l),y,Math.max(1,x(r)-x(l)),h)}
+D.beat.forEach(([l,r])=>band(l*30,r*30,20,223,'#40896938'))
+D.speech.forEach(([l,r])=>band(l*30,r*30,63,11,colors[1]))
+D.subs.forEach(([l])=>band(l*30,l*30,76,6,'white'))
+C.slice(1).forEach(t=>band(t,t,89,18,colors[2]))
+function line(i,top,height,step,get,max){g.strokeStyle=colors[i];g.beginPath();let on=false;for(let t=Math.floor(left/step)*step;t<right;t+=step){let val=get(t);if(val==null){on=false;continue}let y=top+height*(1-Math.max(0,Math.min(1,val/max)));g[on?'lineTo':'moveTo'](x(t),y);g.lineTo(x(t+step),y);on=true}g.stroke()}
+line(0,22,34,mode>=3?1:15,t=>50+(mode>=3?D.vol[t]:D.db[t/15]),50)
+line(3,114,34,15,t=>D.low[t/15],100)
+for(let i=0;i<2;i++)line(4+i,155+43*i,36,1,t=>D.frames[t]?.[i],12)
+band(n,n,20,223,'white');g.restore();['能量 dBFS','对白 / 字幕','候选切点','低频 %','整体位移','局部残差'].forEach((s,i)=>{g.fillStyle=colors[i];g.fillText(s,4,[42,75,102,135,178,220][i])})}
+function render(){let n=f(),j=shot(n),k=chapter(n),a=D.groups.find(q=>within(n,q.start,q.end)),s=D.segments.find(q=>within(n,q[0]*30,q[1]*30)),key=[j,k,a?.start,s?.[0],mode].join('/');
+if(last!==key||!within(n,left,right)){last=key;let span=[T,T,900,150,30][mode];left=mode===1?D.chapters[k][0]*30:Math.max(0,Math.min(T-span,n-Math.floor(span*.25)));right=mode===1?(D.chapters[k+1]?.[0]*30||T):Math.min(T,left+span)
+$('chap').value=k;$('shot').value=j;$('note').value=N[C[j]]||'';$('head').textContent=a?.title||s?.[2]||D.chapters[k][1];$('body').replaceChildren()
+for(let [label,t] of [['画面',a?.observed],['制作',a?.plan],['复核',a?.review],['声音',s?.[3]]])if(t){let p=document.createElement('p'),b=document.createElement('b');b.textContent=label+'　';p.append(b,t);$('body').append(p)}
+$('hint').textContent='候选镜 '+(j+1)+' / '+C.length+'　'+fmt(C[j])+' — '+fmt(C[j+1]||T)
+buttons.forEach((b,i)=>b.classList.toggle('on',i===mode));[...$('groups').children].forEach((b,i)=>b.classList.toggle('on',D.groups[i]===a));[...$('sections').children].forEach((b,i)=>b.classList.toggle('on',D.segments[i]===s))}
+$('bar').textContent='循环范围 '+fmt(range[0])+' – '+fmt(range[1]);$('time').textContent=fmt(n)+' · F'+n
+let sub=D.subs.findLast(x=>x[0]*30<=n);$('subtitle').textContent=sub&&n-sub[0]*30<90?'字幕起点 '+fmt(sub[0]*30)+'　'+sub[1]:''
+$('meta').textContent='当前帧 '+D.vol[n]+' dBFS　半秒低频 '+D.low[Math.floor(n/15)]+'%　整体 / 局部 '+(D.frames[n]?.join(' / ')||'缺测')+'　｜　绿底为节拍区间 · 点击时间轴跳转';draw(n)}
+H.onclick=e=>seek(Math.floor(left+(e.offsetX-76)/(W-84)*(right-left)))
+function resize(){W=H.clientWidth;H.width=W*2;H.height=490;g.scale(2,2);render()}window.onresize=resize
+window.onkeydown=e=>{if(['TEXTAREA','SELECT','BUTTON','INPUT'].includes(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('play').click()}if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(f()+(e.key==='ArrowRight'?1:-1))}
+resize();v.onloadedmetadata=()=>{if(D.groups.length)choose(D.groups[0].start,D.groups[0].end,0)};setInterval(()=>{if(v.paused)return;if($('loop').checked&&f()>=range[1])v.currentTime=(range[0]+.1)/30;render()},33)
+</script>
