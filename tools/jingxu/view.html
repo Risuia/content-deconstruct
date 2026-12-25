@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>镜序 02 · 动态拉片</title>
+<style>*{box-sizing:border-box}body{background:#101517;color:#e7ede9;font:15px/1.6 system-ui;margin:3% auto;width:min(1120px,94%)}header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}h2{font-weight:500}main{display:grid;grid-template-columns:2fr 1fr;gap:20px}section{position:relative}video,canvas{width:100%;display:block}#overlay{position:absolute;inset:0;height:100%;pointer-events:none}button,textarea,select{background:#253035;color:inherit;border:0;padding:9px;border-radius:6px;font:inherit}button{cursor:pointer}button:hover,.active,b{color:#7ce7cd}button.active{outline:1px solid}textarea{width:100%;height:120px}aside{padding:16px;background:#182124}small{color:#acc0bd}#plot{background:#192123;margin:12px 0;cursor:pointer}#list{margin-top:18px}em{color:#ffb96e;font-style:normal}@media(max-width:760px){main{display:block}}</style>
+<header><h2>镜序　<small>02 / 动态拉片</small></h2><button id="download">导出复核 JSON ↓</button></header>
+<main><div><section><video id="v" playsinline src="data:video/mp4;base64,MOVIE64"></video><canvas id="overlay"></canvas></section>
+<nav><button onclick="step(-1)">−1 帧</button><button onclick="v.paused?v.play():v.pause()">播放 / 停</button><button onclick="step(1)">+1 帧</button><select onchange="v.playbackRate=+this.value"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select><label><input type=checkbox id="show" checked>轨迹</label></nav>
+<canvas id="plot" width=1200 height=140></canvas><small>点击曲线跳转　<b>整体位移</b>　<em>局部残差 P90</em>　白线为切点，断线为无估计。纵轴 0–12 像素/帧，超出截顶。</small></div>
+<aside><b id="time"></b><p id="stat"></p><p id="model"></p><nav><button onclick="edit(1)">在此切开</button><button onclick="edit(0)">并入上镜</button></nav><h3>复核笔记</h3><textarea id="note" placeholder="景别、动作阶段、运镜依据、遮挡与疑点"></textarea><small>青线为稀疏光流，橙点为可用的 CoTracker3 轨迹。改切点后请导出再运行。合并会保留两镜笔记。</small></aside></main><nav id="list"></nav>
+<script>
+const D=DATAJSON,C=D.cuts,F=D.frames,N=D.notes,$=x=>document.getElementById(x),v=$('v'),p=$('plot'),o=$('overlay'),note=$('note');let last=-1;
+function frame(){return Math.min(F.length-1,Math.floor(v.currentTime*30+.0001))}
+function jump(n){v.pause();v.currentTime=(Math.min(F.length-1,Math.max(0,n))+.2)/30}
+function step(n){jump(frame()+n)}
+function idx(){return C.findLastIndex(t=>t<=frame())}
+function menu(){$('list').replaceChildren();C.forEach((t,i)=>{let b=document.createElement('button');b.textContent=(i+1)+' · '+(t/30).toFixed(2)+'s';b.onclick=()=>jump(t);$('list').append(b)});last=-1}
+function edit(add){let t=frame(),i=idx();if(add&&!C.includes(t))C.splice(i+1,0,t);if(!add&&i>0){N[C[i-1]]=[N[C[i-1]],N[C[i]]].filter(Boolean).join('\n');delete N[C[i]];C.splice(i,1)}menu()}
+note.oninput=()=>N[C[idx()]]=note.value;note.onfocus=()=>v.pause()
+p.onclick=e=>jump(Math.floor(e.offsetX/p.clientWidth*F.length))
+$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cuts:C,notes:N,fps:30})]));a.download='review.json';a.click()}
+function paint(){let t=frame(),i=idx(),l=C[i],r=C[i+1]||F.length,m=D.models[l],f=t==l?null:F[t];if(m?.end!==r)m=null
+if(last!==i){last=i;note.value=N[l]||'';[...$('list').children].forEach((b,j)=>b.classList.toggle('active',i==j))}
+$('time').textContent='镜 '+(i+1)+' / '+C.length+'　'+(t/30).toFixed(3)+' s　F'+t
+$('stat').textContent=f?'位移 '+f[2]+' px　残差 '+f[3]+' px　旋转 '+f[4]+'°　尺度变化 '+f[5]+'%　内点 '+Math.round(100*f[6])+'%':t===l?'镜头起点':'追踪不足，需回看'
+$('model').textContent=(m?.points?'CoTracker3 · 36 点':'基础光流')+(m?.scores?JSON.stringify(m.scores):' · 运镜语义待核')+(m?.draft||'')
+o.width=480;o.height=v.videoHeight||266;let g=o.getContext('2d')
+if($('show').checked){g.strokeStyle='#72ffe0';for(let [x,y,u,w] of f?.[7]||[]){g.beginPath();g.moveTo(x,y);g.lineTo(x+u,y+w);g.stroke()}g.fillStyle='#ffad55';for(let [x,y,z] of m?.points?.[t-l]||[])if(z>.5)g.fillRect(x-2,y-2,4,4)}
+let h=p.getContext('2d'),k=1200/F.length;h.clearRect(0,0,1200,140);h.fillStyle='#293c42';h.fillRect(l*k,0,(r-l)*k,140)
+for(let j of [2,3]){h.strokeStyle=j==2?'#7ce7cd':'#ffb96e';h.beginPath();let ok=false;F.forEach((q,n)=>{if(!q||C.includes(n)){ok=false;return}h[ok?'lineTo':'moveTo'](n*k,136-Math.min(12,q[j])*11);ok=true});h.stroke()}
+h.fillStyle='#ffffff66';C.forEach(x=>h.fillRect(k*x,0,1,140));h.fillStyle='white';h.fillRect(k*t,0,3,140)}
+menu();setInterval(paint,40)
+</script>
