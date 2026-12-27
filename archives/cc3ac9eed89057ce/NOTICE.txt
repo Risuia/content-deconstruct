@@ -1,0 +1,3 @@
+本目录的 ZIP 档案及其内容（含作品、音频、源代码、模板和文档）单独保留权利，不适用仓库根目录的 MIT 许可。除适用法律、平台条款或另行授权允许的范围外，未授予改编、再发布或商业使用许可。本说明不改变仓库内其他文件的许可。
+
+All rights reserved for the ZIP archive in this directory and its contents, including works, audio, source code, templates and documentation. The repository's root MIT license does not apply to this archive. No permission to adapt, redistribute or use commercially is granted except as allowed by applicable law, platform terms or separate authorization. Other repository files are unaffected.
